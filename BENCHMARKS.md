@@ -8,3 +8,4 @@
 | 53 / 54 | 3603.40 | 3606.70 | 3606.39 | Reuse partial moment sums and scale corner corrections |
 | 59 / 60 | 3722.79 | 3730.77 | 3731.59 | Alternate local and neighbour updates in place |
 | 63 / 64 | 3847.51 | 3855.17 | 3856.27 | Initialise one buffer and schedule local cells in groups of 16 |
+| 65 / 68 | 3984.58 | 3979.85 | 3987.25 | Use groups of 16 on both alternating passes |
