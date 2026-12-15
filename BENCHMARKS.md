@@ -11,3 +11,4 @@
 | 65 / 68 | 3984.58 | 3979.85 | 3987.25 | Use groups of 16 on both alternating passes |
 | 70 / 73 | 4026.43 | 4023.56 | 4033.81 | Tune launch bounds separately for local and boundary paths |
 | 86 / 87 | 4472.96 | 4479.69 | 4493.09 | Pack active cells and precompute the streaming permutation |
+| 92 / 95 | 4526.99 | 4544.84 | 4565.01 | Align packed population rows and let CUDA allocate registers |
