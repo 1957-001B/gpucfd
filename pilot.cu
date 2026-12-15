@@ -11,21 +11,12 @@ __constant__ float K[19],U0[19];
 __device__ inline float drive(int tag,float v,float ramp){return tag==6||tag==8||tag==13||tag==16?-K[tag]*v*fabsf(v):K[tag]*ramp*(ramp-v*U0[tag]);}
 #include "pilot.cuh"
 // a is downstream (Y), b across (X), c up (Z). Only Y periodic; X,Z halfway walls.
-__global__ void links(int N,int X,int Z,int Y,const unsigned char* tags,unsigned* map){
- int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N||!tags[i])return;
- int x=i%X,z=i/X%Z,y=i/(X*Z);unsigned bits=0;
- for(int j=0;j<27;j++){
- int xx=x-(j/3%3-1),zz=z-(j%3-1),yy=y-(j/9-1);if(yy<0)yy+=Y;else if(yy>=Y)yy-=Y;
- if(unsigned(xx)<X&&unsigned(zz)<Z&&tags[xx+X*(zz+Z*yy)])bits|=1u<<j;
- }map[i]=bits;
-}
-template<bool save> __global__ void pull(int N,int X,int Z,const unsigned* __restrict__ map,const float* __restrict__ src,float* __restrict__ dst,float4* field){
- int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N)return;unsigned bits=map[i];if(!bits)return;
- int plane=X*Z,prev=(i<plane?N:0)-plane,next=plane-(i>=N-plane?N:0);float r=0,u=0,v=0,w=0;
+__global__ void pull(int N,int X,int Z,int Y,const unsigned char* tags,const float* src,float* dst,float4* field,bool save){
+ int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N||tags[i]==0)return;int x=i%X,z=i/X%Z,y=i/(X*Z);float r=0,u=0,v=0,w=0;
  #pragma unroll
  for(int j=0;j<27;j++){
- int a=j/9-1,b=j/3%3-1,c=j%3-1;int k=i+(a==1?prev:(a==-1?next:0))-b-X*c;
- float f=src[(bits&(1u<<j))?(k+j*1ULL*N):(i+(26-j)*1ULL*N)];dst[i+j*1ULL*N]=f;
+ int a=j/9-1,b=j/3%3-1,c=j%3-1,xx=x-b,zz=z-c,yy=y-a;if(yy<0)yy+=Y;else if(yy>=Y)yy-=Y;
+ int k=xx+X*(zz+Z*yy);float f=(unsigned(xx)<X&&unsigned(zz)<Z&&tags[k])?src[k+j*1ULL*N]:src[i+(26-j)*1ULL*N];dst[i+j*1ULL*N]=f;
  if(save){r+=f;u+=a*f;v+=b*f;w+=c*f;}}
  if(save)field[i]=make_float4(u/(1+r),v/(1+r),w/(1+r),r);
 }
@@ -51,6 +42,76 @@ __global__ void summarize(const float4* __restrict__ fld,const unsigned char* __
  if(tid<19)result->q[tid]=q[tid];
 }
 
+__global__ void links(int N,int X,int Z,int Y,const unsigned char* tags,unsigned* map){
+ int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N||!tags[i])return;
+ int x=i%X,z=i/X%Z,y=i/(X*Z);unsigned bits=0;
+ for(int j=0;j<27;j++){
+ int xx=x-(j/3%3-1),zz=z-(j%3-1),yy=y-(j/9-1);if(yy<0)yy+=Y;else if(yy>=Y)yy-=Y;
+ if(unsigned(xx)<X&&unsigned(zz)<Z&&tags[xx+X*(zz+Z*yy)])bits|=1u<<j;
+ }map[i]=bits;
+}
+template<class S,class T,bool save> __global__ void fused(int N,int nx,int nz,int ny,const unsigned char* tags,const S* src,S* dst,float4* field,T tau,float ramp,const unsigned* map){
+ int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N||!tags[i])return;
+ unsigned bits=map[i];int plane=nx*nz,prev=(i<plane?N:0)-plane,next=plane-(i>=N-plane?N:0);S localIn[27],localOut[27];
+ if(bits==0x7ffffffu&&i>=plane&&i<N-plane){
+ #pragma unroll
+ for(int j=0;j<27;j++)localIn[j]=src[(i-(j/9-1)*plane-(j/3%3-1)-nx*(j%3-1))+j*1ULL*N];
+ }else{
+ #pragma unroll
+ for(int j=0;j<27;j++){
+ int idx=i+(j<9?next:(j>=18?prev:0))-(j/3%3-1)-nx*(j%3-1);
+ localIn[j]=src[(bits&(1u<<j))?(idx+j*1ULL*N):(i+(26-j)*1ULL*N)];}
+ }
+ T dr=0,u=0,v=0,w=0;
+
+ #pragma unroll
+ for(int j=0;j<27;j++){T f=localIn[j];dr+=f;u+=(j/9-1)*f;v+=(j/3%3-1)*f;w+=(j%3-1)*f;}
+ if(save)field[i]=make_float4(u/(1+dr),v/(1+dr),w/(1+dr),dr);
+ T rho=1+dr;u/=rho;v/=rho;w/=rho;
+ bool lateral=(tags[i]==15||tags[i]==16);T force=drive(tags[i],lateral?v:u,ramp);
+ T xx=-dr/3-rho*u*u, yy=-dr/3-rho*v*v, zz=-dr/3-rho*w*w,xy=-rho*u*v,xz=-rho*u*w,shearYZ=-rho*v*w;
+
+ #pragma unroll
+ for(int j=0;j<27;j++){int a=j/9-1,b=j/3%3-1,c=j%3-1;T f=localIn[j];xx+=a*a*f;yy+=b*b*f;zz+=c*c*f;xy+=a*b*f;xz+=a*c*f;shearYZ+=b*c*f;}
+ const T subgrid=T(0.16);
+ T norm=sqrtf(2*(xx*xx+yy*yy+zz*zz+2*(xy*xy+xz*xz+shearYZ*shearYZ)));
+ tau=T(.5)*(tau+sqrtf(tau*tau+18*subgrid*subgrid*norm/rho));
+
+ #pragma unroll
+ for(int j=0;j<27;j++){
+  int a=j/9-1,b=j/3%3-1,c=j%3-1;
+  T wx=factor27(a,T(0)),wy=factor27(b,T(0)),wz=factor27(c,T(0));
+  T dx=a?(u*u+a*u)/2:-u*u,dy=b?(v*v+b*v)/2:-v*v,dz=c?(w*w+c*w)/2:-w*w;
+  T yz=(wy+dy)*(wz+dz);T eq=dr*wx*wy*wz+rho*(dx*yz+wx*(dy*(wz+dz)+wy*dz));
+  T delta=rho*yz*force*(a?(2*u+force+a)/2:-(2*u+force));
+  if(lateral)delta=rho*(wx+dx)*(wz+dz)*force*(b?(2*v+force+b)/2:-(2*v+force));
+  T f=localIn[j];T X=wx+dx,Y=wy+dy,Z=wz+dz;
+  T A=3*a*a-2,B=3*b*b-2,C=3*c*c-2;
+  T X1=T(.5)*a+A*u,Y1=T(.5)*b+B*v,Z1=T(.5)*c+C*w;
+  T rec=T(.5)*(xx*A*Y*Z+yy*B*X*Z+zz*C*X*Y)+xy*X1*Y1*Z+xz*X1*Z1*Y+shearYZ*Y1*Z1*X;
+  localOut[j]=S(eq+delta+(1-1/tau)*T(.5)*(f-eq+rec));
+ }
+#ifdef CORRECT
+ // FP32 collision. Accumulate the residual AFTER storage rounding in double.
+ // Correct eight corners by the minimum squared increment on that support.
+ double e0=0,ex=0,ey=0,ez=0,den=1;
+
+ #pragma unroll
+ for(int j=0;j<27;j++){
+  double prior=localIn[j],diff=prior-double(localOut[j]);den+=prior;
+  e0+=diff;ex+=(j/9-1)*diff;ey+=(j/3%3-1)*diff;ez+=(j%3-1)*diff;
+ }
+ if(lateral)ey+=den*double(force);else ex+=den*double(force);
+ for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)for(int c=-1;c<=1;c+=2){
+  int j=(a+1)*9+(b+1)*3+c+1;
+  localOut[j]=S(double(localOut[j])+.125*(e0+a*ex+b*ey+c*ez));
+ }
+
+#endif
+
+ #pragma unroll
+ for(int j=0;j<27;j++)dst[i+j*1ULL*N]=localOut[j];
+}
 int main(int argc,char** argv){if(argc!=12)return 2;int X=atoi(argv[1]),Z=atoi(argv[2]),Y=atoi(argv[3]),N=X*Z*Y;double h=atof(argv[4])*.001,C=atof(argv[5]),nu=atof(argv[6]),duration=atof(argv[7]),speed=atof(argv[8]),fin=atof(argv[9]);if(X<=0||Y<=0||Z<=0||N<=0||(N>13000000&&!(X==400&&Z==160&&Y==448&&N==28672000&&fabs(h-.0015)<1e-12))||h<=0||C<60||nu<=0||duration<=0||speed<0||speed>1||fin<0)return 2;
  vector<unsigned char> t(N);FILE* in=fopen("mask.bin","rb");if(!in||fread(t.data(),1,N,in)!=size_t(N)||getc(in)!=EOF)return 2;fclose(in);
  float k[19]={},u0[19]={};int count[19]={},planes[19]={};for(int y=0;y<Y;y++){bool seen[19]={};for(int i=y*X*Z;i<(y+1)*X*Z;i++){if(t[i]>18)return 2;count[t[i]]++;seen[t[i]]=true;}for(int j=0;j<19;j++)planes[j]+=seen[j];}
@@ -61,11 +122,14 @@ int main(int argc,char** argv){if(argc!=12)return 2;int X=atoi(argv[1]),Z=atoi(a
  for(int j:{6,8}){double area=count[j]*h*h/planes[j];k[j]=fin*pow(area/.025,2)/(rho*planes[j]);}
  fan(12,2.34,60.09,1,2);fan(15,2.28,46.44,1,1);
  for(int j:{13,16}){double area=count[j]*h*h/planes[j];double head=atof(argv[j==13?11:10]);if(!(head>=0&&head<=100))return 2;k[j]=head*pow(area/(j==13?.020:.0104552),2)/(rho*planes[j]);}
- CK(cudaMemcpyToSymbol(K,k,sizeof k));CK(cudaMemcpyToSymbol(U0,u0,sizeof u0));auto tags=alloc<unsigned char>(N);CK(cudaMemcpy(tags,t.data(),N,cudaMemcpyHostToDevice));float* f=alloc<float>(27LL*N);float* g=alloc<float>(27LL*N);auto fld=alloc<float4>(N);vector<float4> host(N);auto map=alloc<unsigned>(N);links<<<(N+127)/128,128>>>(N,X,Z,Y,tags,map);CK(cudaGetLastError());CK(cudaDeviceSynchronize());constexpr int blocks=2048;auto parts=alloc<Stats>(blocks);vector<Stats> diag(blocks);
+ CK(cudaMemcpyToSymbol(K,k,sizeof k));CK(cudaMemcpyToSymbol(U0,u0,sizeof u0));auto tags=alloc<unsigned char>(N);CK(cudaMemcpy(tags,t.data(),N,cudaMemcpyHostToDevice));float* f=alloc<float>(27LL*N);float* g=alloc<float>(27LL*N);auto fld=alloc<float4>(N);vector<float4> host(N);constexpr int blocks=2048;auto parts=alloc<Stats>(blocks);vector<Stats> diag(blocks);
+ auto map=alloc<unsigned>(N);links<<<(N+127)/128,128>>>(N,X,Z,Y,tags,map);CK(cudaGetLastError());CK(cudaDeviceSynchronize());
  int steps=ceil(duration/dt),stride=std::max(1,int(round(.001/dt)));float tau=.5+3*nu/(C*h);auto start=std::chrono::steady_clock::now();FILE* hist=fopen("history.csv","wx");if(!hist)return 2;fprintf(hist,"step,time,wall,drift,maxrho,mach,qA12,qRemote,qFin1,qMiddle,qFin2,qRear,qLeft,qBoard,qGPU,qCore\n");
  for(int s=1;s<=steps;s++){
  bool sample=s%stride==0||s==steps||s==1;float ramp=speed*(.5-.5*cos(3.141592653589793*std::min(1.,s*dt/.08)));
- collide27<float,float><<<(N+127)/128,128>>>(f,g,N,tau,tags,ramp);CK(cudaGetLastError());if(sample)pull<true><<<(N+127)/128,128>>>(N,X,Z,map,g,f,fld);else pull<false><<<(N+127)/128,128>>>(N,X,Z,map,g,f,fld);CK(cudaGetLastError());if(!sample)continue;
+ if(s==1){collide27<float,float><<<(N+127)/128,128>>>(f,g,N,tau,tags,ramp);CK(cudaGetLastError());}
+ float nextRamp=speed*(.5-.5*cos(3.141592653589793*std::min(1.,(s+1)*dt/.08)));
+ if(sample)fused<float,float,true><<<(N+127)/128,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map);else fused<float,float,false><<<(N+127)/128,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map);CK(cudaGetLastError());std::swap(g,f);if(!sample)continue;
  summarize<<<blocks,256>>>(fld,tags,N,parts);CK(cudaGetLastError());CK(cudaMemcpy(diag.data(),parts,sizeof(Stats)*blocks,cudaMemcpyDeviceToHost));
  double sum=0,dr=0,m=0,Q[19]={};for(const auto &st:diag){if(st.bad)return 4;sum+=st.sum;dr=std::max(dr,st.peak);m=std::max(m,sqrt(3.*st.vel2));for(int j=0;j<19;j++)Q[j]+=st.q[j];}
  if(s==steps)CK(cudaMemcpy(host.data(),fld,sizeof(float4)*N,cudaMemcpyDeviceToHost));

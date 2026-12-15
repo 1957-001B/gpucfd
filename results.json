@@ -1,7 +1,7 @@
 {
-  "revision": 39,
-  "holdouts": 41,
-  "description": "Establish strict split reference",
+  "revision": 42,
+  "holdouts": 43,
+  "description": "Fuse streaming and collision with an interior fast path",
   "steps": 96000,
   "arguments": [
     400,
@@ -18,42 +18,42 @@
   ],
   "Cs": 0.16,
   "source_sha256": {
-    "pilot.cu": "eeaa9d7b1eebb0ef3bf066112193a9c18744ec63ff4c9a970e7a2d8a72c1709d",
+    "pilot.cu": "feb48ec46660d5b5c8dedaba73d68318a54d6e2b2e547114123cebb34d7efaf6",
     "pilot.cuh": "0aca3f4f4f2fad5f177a21a3ac8c88671f21a7ada7339fc6b7c1dc7b803d5a41"
   },
   "cases": [
     {
       "active": 15965530,
-      "seconds": 949.399905,
-      "MLUPS": 1614.3785900210303,
+      "seconds": 603.734382,
+      "MLUPS": 2538.684106283018,
       "seconds_at_4500": 340.59797333333336,
       "meets_rate": false,
       "case": "straight",
       "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
       "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
-      "history_sha256": "e9737376c9b3e3a7c076ca0a49bdbe8ac0e18f69cd4f1b2ca9f1649e7c7fa44e"
+      "history_sha256": "1f3a91d0de40990d98ef4625949cc259b4317ed9ee324d59bd5bead89667cd2c"
     },
     {
       "active": 15986941,
-      "seconds": 947.796167,
-      "MLUPS": 1619.2789013463062,
+      "seconds": 604.289316,
+      "MLUPS": 2539.7542126990047,
       "seconds_at_4500": 341.05474133333337,
       "meets_rate": false,
       "case": "upper18",
       "field_sha256": "52c5546d9dd02a2d518b711e67238d95fe3dae3f0eff5c389cd463d65947d39d",
       "mask_sha256": "4addd95e1aced3883ab4346fec70827dbdc1f387c7322129d625d130727617c9",
-      "history_sha256": "eae9bc57c1900518a618d626941962841ded2066722834d54b669bbb5b03880c"
+      "history_sha256": "baf0e6c560bda6c05797fe4698900d2913c6f53a529c9054866904457b5a317e"
     },
     {
       "active": 15990711,
-      "seconds": 948.093164,
-      "MLUPS": 1619.1533852257583,
+      "seconds": 604.475581,
+      "MLUPS": 2539.5703387396225,
       "seconds_at_4500": 341.135168,
       "meets_rate": false,
       "case": "upper24",
       "field_sha256": "d9166d57b300db381125f1bcb1e8cd7cea6bcc83f9ab738ab4b4b7d8c66cc443",
       "mask_sha256": "d6dadf4e671773cbe0b986ff935e918b04e436f86fad132c0bd7786a967da820",
-      "history_sha256": "a4f83426c583102fab8c4778cc97e495002a39236f1f5fe7cffdcf5fd230968e"
+      "history_sha256": "e7dfe0abe28283b3be97ceb8a7848016b11fd110f641ae9434b1ea00f630ce66"
     }
   ]
 }
