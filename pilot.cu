@@ -66,7 +66,7 @@ template<class S,class T,bool save,bool direct,bool passive> __global__ void fus
  T dr=0,u=0,v=0,w=0;
 
  #pragma unroll
- for(int j=0;j<27;j++){T f=localIn[j];dr+=f;if((j/9-1)!=0) u+=((j/9-1)>0?f:-f);if((j/3%3-1)!=0) v+=((j/3%3-1)>0?f:-f);if((j%3-1)!=0) w+=((j%3-1)>0?f:-f);}
+ for(int j=0;j<27;j++){T f=localIn[j];dr+=f;if(j==8)u=-dr;else if(j>=18)u+=f;if(j==2)v=-dr;else if(j>=3&&(j/3%3-1)!=0)v+=((j/3%3-1)>0?f:-f);if((j%3-1)!=0) w+=((j%3-1)>0?f:-f);}
  if(save)field[i]=make_float4(u/(1+dr),v/(1+dr),w/(1+dr),dr);
  T rho=1+dr;u/=rho;v/=rho;w/=rho;
  bool lateral=(tags[i]==15||tags[i]==16);T force=passive?T(0):drive(tags[i],lateral?v:u,ramp);
@@ -96,7 +96,7 @@ template<class S,class T,bool save,bool direct,bool passive> __global__ void fus
   T rec=T(.5)*(xx*A*Y*Z+yy*B*X*Z+zz*C*X*Y)+xy*X1*Y1*Z+xz*X1*Z1*Y+shearYZ*Y1*Z1*X;
   S rounded=S(eq+delta+(1-1/tau)*T(.5)*(f-eq+rec));
   double prior=f,diff=prior-double(rounded);if(!passive)den+=prior;
-  e0+=diff;if(a!=0) ex+=(a>0?diff:-diff);if(b!=0) ey+=(b>0?diff:-diff);if(c!=0) ez+=(c>0?diff:-diff);
+  e0+=diff;if(j==8)ex=-e0;else if(j>=18)ex+=diff;if(j==2)ey=-e0;else if(j>=3&&b!=0)ey+=(b>0?diff:-diff);if(c!=0) ez+=(c>0?diff:-diff);
   if(a&&b&&c)corner[(a+1)*2+(b+1)+(c+1)/2]=rounded;
   else dst[i+j*1ULL*N]=rounded;
  }
@@ -105,7 +105,7 @@ template<class S,class T,bool save,bool direct,bool passive> __global__ void fus
  for(int k=0;k<8;k++){
   int a=(k>>2)*2-1,b=((k>>1)&1)*2-1,c=(k&1)*2-1;
   int j=(a+1)*9+(b+1)*3+c+1;
-  dst[i+j*1ULL*N]=S(double(corner[k])+.125*(e0+(a>0?ex:-ex)+(b>0?ey:-ey)+(c>0?ez:-ez)));
+  dst[i+j*1ULL*N]=S(__fma_rn(0.125,e0+(a>0?ex:-ex)+(b>0?ey:-ey)+(c>0?ez:-ez),double(corner[k])));
  }
 }
 int main(int argc,char** argv){if(argc!=12)return 2;int X=atoi(argv[1]),Z=atoi(argv[2]),Y=atoi(argv[3]),N=X*Z*Y;double h=atof(argv[4])*.001,C=atof(argv[5]),nu=atof(argv[6]),duration=atof(argv[7]),speed=atof(argv[8]),fin=atof(argv[9]);if(X<=0||Y<=0||Z<=0||N<=0||(N>13000000&&!(X==400&&Z==160&&Y==448&&N==28672000&&fabs(h-.0015)<1e-12))||h<=0||C<60||nu<=0||duration<=0||speed<0||speed>1||fin<0)return 2;

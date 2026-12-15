@@ -5,3 +5,4 @@
 | 39 / 41 | 1614.38 | 1619.28 | 1619.15 | Establish strict split reference |
 | 42 / 43 | 2538.68 | 2539.75 | 2539.57 | Fuse streaming and collision with an interior fast path |
 | 47 / 48 | 3412.17 | 3411.59 | 3415.42 | Specialise passive cells and signed stencil terms |
+| 53 / 54 | 3603.40 | 3606.70 | 3606.39 | Reuse partial moment sums and scale corner corrections |
