@@ -1,19 +1,23 @@
 #pragma once
 #include <vector>
-#include <algorithm>
-// Preserve the memory order within each list. A warp is direct only if every active lane is interior.
-struct Work {std::vector<int> direct, edge, freeDirect, freeEdge;};
-inline Work partition(const unsigned char* tags,const unsigned* links,int N,int plane,const float* weights){
- Work w;
- for(int start=0;start<N;start+=16){bool live=false,regular=true,freeFlow=true;
-  for(int i=start;i<std::min(start+16,N);i++)if(tags[i]){live=true;freeFlow&=weights[tags[i]]==0.f;regular&=i>=plane&&i<N-plane&&links[i]==0x7ffffffu;}
-  if(live)(freeFlow?(regular?w.freeDirect:w.freeEdge):(regular?w.direct:w.edge)).push_back(start);
- }return w;
-}
-inline Work localgroups(const unsigned char* tags,const unsigned* links,int N,int plane,const float* weights){
- Work w;
- for(int start=0;start<N;start+=16){bool live=false,regular=true,freeFlow=true;
-  for(int i=start;i<std::min(start+16,N);i++)if(tags[i]){live=true;freeFlow&=weights[tags[i]]==0.f;regular&=i>=plane&&i<N-plane&&links[i]==0x7ffffffu;}
-  if(live)(freeFlow?(regular?w.freeDirect:w.freeEdge):(regular?w.direct:w.edge)).push_back(start);
- }return w;
+#include <cassert>
+struct Dense {
+ std::vector<int> ids,rank;
+ std::vector<unsigned char> codes;
+ int cut=0;
+ Dense(const std::vector<unsigned char>& mask,const float* weights):rank(mask.size(),-1){
+  for(int pass=0;pass<2;++pass){
+   for(int id=0;id<int(mask.size());++id)if(mask[id]&&int(weights[mask[id]]!=0.f)==pass){rank[id]=int(ids.size());ids.push_back(id);codes.push_back(mask[id]);}
+   if(!pass)cut=int(ids.size());
+  }
+ }
+};
+#ifdef __CUDACC__
+__host__ __device__
+#endif
+inline unsigned gatherIndex(int id,int i,int j,int X,int Z,int Y,int M,const int* rank){
+ int x=id%X-(j/3%3-1),z=id/X%Z-(j%3-1),y=id/(X*Z)-(j/9-1);
+ if(y<0)y+=Y;else if(y==Y)y=0;
+ int row=(x>=0&&x<X&&z>=0&&z<Z)?rank[x+X*(z+Z*y)]:-1;
+ return row<0 ? unsigned(i)+(26u-j)*unsigned(M) : unsigned(row)+unsigned(j)*unsigned(M);
 }
