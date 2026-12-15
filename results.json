@@ -1,7 +1,7 @@
 {
-  "revision": 65,
-  "holdouts": 68,
-  "description": "Use groups of 16 on both alternating passes",
+  "revision": 70,
+  "holdouts": 73,
+  "description": "Tune launch bounds separately for local and boundary paths",
   "steps": 96000,
   "arguments": [
     400,
@@ -18,43 +18,43 @@
   ],
   "Cs": 0.16,
   "source_sha256": {
-    "pilot.cu": "f539addd4e60a7b6ef244d76d976969acaac3156c056a715c1250f9c89717297",
+    "pilot.cu": "aa9bbb65d3cca3d1d0d6af9a46cd1d4faba1fdb2e2c79ecb0b298b73d116287b",
     "pilot.cuh": "b7bfb93d3ed0d1e8336152cefd2c8aeee00f87ed5aea60f0e07708dfaef837fa",
     "partition.h": "3cec9cf52c7ee26d4116410d26b2374d59531d37069ee65bbdc8d868ab681d7b"
   },
   "cases": [
     {
       "active": 15965530,
-      "seconds": 384.655714,
-      "MLUPS": 3984.5784794451283,
+      "seconds": 380.657834,
+      "MLUPS": 4026.426735775521,
       "seconds_at_4500": 340.59797333333336,
       "meets_rate": false,
       "case": "straight",
       "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
       "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
-      "history_sha256": "28fac22eddf13dd872a382b19551526251c3ed6a480b726dd9d866bf6e56a172"
+      "history_sha256": "7574991bb57da8a1572d1515ca74704c9159b8821b381b48ce1f0a0ee5159665"
     },
     {
       "active": 15986941,
-      "seconds": 385.629321,
-      "MLUPS": 3979.848658862743,
+      "seconds": 381.439915,
+      "MLUPS": 4023.5598731192044,
       "seconds_at_4500": 341.05474133333337,
       "meets_rate": false,
       "case": "upper18",
       "field_sha256": "52c5546d9dd02a2d518b711e67238d95fe3dae3f0eff5c389cd463d65947d39d",
       "mask_sha256": "4addd95e1aced3883ab4346fec70827dbdc1f387c7322129d625d130727617c9",
-      "history_sha256": "e45107f31d55f34385e0b45b80ef358b7d36b137ac870755d6b2e0a5c373cc37"
+      "history_sha256": "329df98570deef42b8030b7139ac4c750a552ebd220dc523a439d2d2482b77ee"
     },
     {
       "active": 15990711,
-      "seconds": 385.004175,
-      "MLUPS": 3987.2509330580638,
+      "seconds": 380.560357,
+      "MLUPS": 4033.8102163384297,
       "seconds_at_4500": 341.135168,
       "meets_rate": false,
       "case": "upper24",
       "field_sha256": "d9166d57b300db381125f1bcb1e8cd7cea6bcc83f9ab738ab4b4b7d8c66cc443",
       "mask_sha256": "d6dadf4e671773cbe0b986ff935e918b04e436f86fad132c0bd7786a967da820",
-      "history_sha256": "cea51c23b3b9f9a722afae39490f00f9f13c02e932dc03b43661d19598cad279"
+      "history_sha256": "9a2fd477d2b85a273e68dea94557c9672e42c490357ef8b94b33ca8ca1ce0e21"
     }
   ]
 }

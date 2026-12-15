@@ -51,7 +51,7 @@ __global__ void links(int N,int X,int Z,int Y,const unsigned char* tags,unsigned
  if(unsigned(xx)<X&&unsigned(zz)<Z&&tags[xx+X*(zz+Z*yy)])bits|=1u<<j;
  }map[i]=bits;
 }
-template<class S,class T,bool save,bool direct,bool passive,bool local> __global__ void fused(int N,int nx,int nz,int ny,const unsigned char* tags,S* src,float4* field,T tau,float ramp,const unsigned* map,const int* work,int count){
+template<class S,class T,bool save,bool direct,bool passive,bool local> __global__ void __launch_bounds__(64, ((direct || local) ? 6 : 4)) fused(int N,int nx,int nz,int ny,const unsigned char* tags,S* src,float4* field,T tau,float ramp,const unsigned* map,const int* work,int count){
  int slot=blockIdx.x*blockDim.x+threadIdx.x;constexpr int lanes=16;if(slot/lanes>=count)return;int i=work[slot/lanes]+(slot%lanes);if(i>=N||!tags[i])return;
  unsigned bits=map[i];int plane=nx*nz,prev=(i<plane?N:0)-plane,next=plane-(i>=N-plane?N:0);S localIn[27],corner[8];
  unsigned long long loc[27];
@@ -136,27 +136,27 @@ int main(int argc,char** argv){if(argc!=12)return 2;int X=atoi(argv[1]),Z=atoi(a
  float nextRamp=speed*(.5-.5*cos(3.141592653589793*std::min(1.,(s+1)*dt/.08)));
  if(s&1){
  if(sample){
- if(n_direct){fused<float,float,true,true,false,false><<<(n_direct+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_direct,n_direct);CK(cudaGetLastError());}
- if(n_edge){fused<float,float,true,false,false,false><<<(n_edge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_edge,n_edge);CK(cudaGetLastError());}
- if(n_freeDirect){fused<float,float,true,true,true,false><<<(n_freeDirect+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeDirect,n_freeDirect);CK(cudaGetLastError());}
- if(n_freeEdge){fused<float,float,true,false,true,false><<<(n_freeEdge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeEdge,n_freeEdge);CK(cudaGetLastError());}
+ if(n_direct){fused<float,float,true,true,false,false><<<(n_direct+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_direct,n_direct);CK(cudaGetLastError());}
+ if(n_edge){fused<float,float,true,false,false,false><<<(n_edge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_edge,n_edge);CK(cudaGetLastError());}
+ if(n_freeDirect){fused<float,float,true,true,true,false><<<(n_freeDirect+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeDirect,n_freeDirect);CK(cudaGetLastError());}
+ if(n_freeEdge){fused<float,float,true,false,true,false><<<(n_freeEdge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeEdge,n_freeEdge);CK(cudaGetLastError());}
  }else{
- if(n_direct){fused<float,float,false,true,false,false><<<(n_direct+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_direct,n_direct);CK(cudaGetLastError());}
- if(n_edge){fused<float,float,false,false,false,false><<<(n_edge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_edge,n_edge);CK(cudaGetLastError());}
- if(n_freeDirect){fused<float,float,false,true,true,false><<<(n_freeDirect+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeDirect,n_freeDirect);CK(cudaGetLastError());}
- if(n_freeEdge){fused<float,float,false,false,true,false><<<(n_freeEdge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeEdge,n_freeEdge);CK(cudaGetLastError());}
+ if(n_direct){fused<float,float,false,true,false,false><<<(n_direct+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_direct,n_direct);CK(cudaGetLastError());}
+ if(n_edge){fused<float,float,false,false,false,false><<<(n_edge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_edge,n_edge);CK(cudaGetLastError());}
+ if(n_freeDirect){fused<float,float,false,true,true,false><<<(n_freeDirect+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeDirect,n_freeDirect);CK(cudaGetLastError());}
+ if(n_freeEdge){fused<float,float,false,false,true,false><<<(n_freeEdge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,dev_freeEdge,n_freeEdge);CK(cudaGetLastError());}
  }
  }else{
  if(sample){
- if(ln_direct){fused<float,float,true,true,false,true><<<(ln_direct+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_direct,ln_direct);CK(cudaGetLastError());}
- if(ln_edge){fused<float,float,true,false,false,true><<<(ln_edge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_edge,ln_edge);CK(cudaGetLastError());}
- if(ln_freeDirect){fused<float,float,true,true,true,true><<<(ln_freeDirect+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeDirect,ln_freeDirect);CK(cudaGetLastError());}
- if(ln_freeEdge){fused<float,float,true,false,true,true><<<(ln_freeEdge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeEdge,ln_freeEdge);CK(cudaGetLastError());}
+ if(ln_direct){fused<float,float,true,true,false,true><<<(ln_direct+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_direct,ln_direct);CK(cudaGetLastError());}
+ if(ln_edge){fused<float,float,true,false,false,true><<<(ln_edge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_edge,ln_edge);CK(cudaGetLastError());}
+ if(ln_freeDirect){fused<float,float,true,true,true,true><<<(ln_freeDirect+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeDirect,ln_freeDirect);CK(cudaGetLastError());}
+ if(ln_freeEdge){fused<float,float,true,false,true,true><<<(ln_freeEdge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeEdge,ln_freeEdge);CK(cudaGetLastError());}
  }else{
- if(ln_direct){fused<float,float,false,true,false,true><<<(ln_direct+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_direct,ln_direct);CK(cudaGetLastError());}
- if(ln_edge){fused<float,float,false,false,false,true><<<(ln_edge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_edge,ln_edge);CK(cudaGetLastError());}
- if(ln_freeDirect){fused<float,float,false,true,true,true><<<(ln_freeDirect+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeDirect,ln_freeDirect);CK(cudaGetLastError());}
- if(ln_freeEdge){fused<float,float,false,false,true,true><<<(ln_freeEdge+7)/8,128>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeEdge,ln_freeEdge);CK(cudaGetLastError());}
+ if(ln_direct){fused<float,float,false,true,false,true><<<(ln_direct+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_direct,ln_direct);CK(cudaGetLastError());}
+ if(ln_edge){fused<float,float,false,false,false,true><<<(ln_edge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_edge,ln_edge);CK(cudaGetLastError());}
+ if(ln_freeDirect){fused<float,float,false,true,true,true><<<(ln_freeDirect+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeDirect,ln_freeDirect);CK(cudaGetLastError());}
+ if(ln_freeEdge){fused<float,float,false,false,true,true><<<(ln_freeEdge+3)/4,64>>>(N,X,Z,Y,tags,g,fld,tau,nextRamp,map,locdev_freeEdge,ln_freeEdge);CK(cudaGetLastError());}
  }
  }
  if(!sample)continue;
