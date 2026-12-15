@@ -1,3 +1,4 @@
+#include "partition.h"
 #include <cuda_runtime.h>
 #include <cmath>
 #include <cstdio>
@@ -50,10 +51,10 @@ __global__ void links(int N,int X,int Z,int Y,const unsigned char* tags,unsigned
  if(unsigned(xx)<X&&unsigned(zz)<Z&&tags[xx+X*(zz+Z*yy)])bits|=1u<<j;
  }map[i]=bits;
 }
-template<class S,class T,bool save> __global__ void fused(int N,int nx,int nz,int ny,const unsigned char* tags,const S* src,S* dst,float4* field,T tau,float ramp,const unsigned* map){
- int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N||!tags[i])return;
- unsigned bits=map[i];int plane=nx*nz,prev=(i<plane?N:0)-plane,next=plane-(i>=N-plane?N:0);S localIn[27],localOut[27];
- if(bits==0x7ffffffu&&i>=plane&&i<N-plane){
+template<class S,class T,bool save,bool direct,bool passive> __global__ void fused(int N,int nx,int nz,int ny,const unsigned char* tags,const S* src,S* dst,float4* field,T tau,float ramp,const unsigned* map,const int* work,int count){
+ int slot=blockIdx.x*blockDim.x+threadIdx.x;if((slot>>5)>=count)return;int i=work[slot>>5]+(slot&31);if(i>=N||!tags[i])return;
+ unsigned bits=map[i];int plane=nx*nz,prev=(i<plane?N:0)-plane,next=plane-(i>=N-plane?N:0);S localIn[27],corner[8];
+ if(direct){
  #pragma unroll
  for(int j=0;j<27;j++)localIn[j]=src[(i-(j/9-1)*plane-(j/3%3-1)-nx*(j%3-1))+j*1ULL*N];
  }else{
@@ -65,52 +66,47 @@ template<class S,class T,bool save> __global__ void fused(int N,int nx,int nz,in
  T dr=0,u=0,v=0,w=0;
 
  #pragma unroll
- for(int j=0;j<27;j++){T f=localIn[j];dr+=f;u+=(j/9-1)*f;v+=(j/3%3-1)*f;w+=(j%3-1)*f;}
+ for(int j=0;j<27;j++){T f=localIn[j];dr+=f;if((j/9-1)!=0) u+=((j/9-1)>0?f:-f);if((j/3%3-1)!=0) v+=((j/3%3-1)>0?f:-f);if((j%3-1)!=0) w+=((j%3-1)>0?f:-f);}
  if(save)field[i]=make_float4(u/(1+dr),v/(1+dr),w/(1+dr),dr);
  T rho=1+dr;u/=rho;v/=rho;w/=rho;
- bool lateral=(tags[i]==15||tags[i]==16);T force=drive(tags[i],lateral?v:u,ramp);
+ bool lateral=(tags[i]==15||tags[i]==16);T force=passive?T(0):drive(tags[i],lateral?v:u,ramp);
  T xx=-dr/3-rho*u*u, yy=-dr/3-rho*v*v, zz=-dr/3-rho*w*w,xy=-rho*u*v,xz=-rho*u*w,shearYZ=-rho*v*w;
 
  #pragma unroll
- for(int j=0;j<27;j++){int a=j/9-1,b=j/3%3-1,c=j%3-1;T f=localIn[j];xx+=a*a*f;yy+=b*b*f;zz+=c*c*f;xy+=a*b*f;xz+=a*c*f;shearYZ+=b*c*f;}
+ for(int j=0;j<27;j++){int a=j/9-1,b=j/3%3-1,c=j%3-1;T f=localIn[j];if(a*a!=0) xx+=(a*a>0?f:-f);if(b*b!=0) yy+=(b*b>0?f:-f);if(c*c!=0) zz+=(c*c>0?f:-f);if(a*b!=0) xy+=(a*b>0?f:-f);if(a*c!=0) xz+=(a*c>0?f:-f);if(b*c!=0) shearYZ+=(b*c>0?f:-f);}
  const T subgrid=T(0.16);
  T norm=sqrtf(2*(xx*xx+yy*yy+zz*zz+2*(xy*xy+xz*xz+shearYZ*shearYZ)));
  tau=T(.5)*(tau+sqrtf(tau*tau+18*subgrid*subgrid*norm/rho));
 
+#ifndef CORRECT
+#error Requires conservation correction
+#endif
+ double e0=0,ex=0,ey=0,ez=0,den=1;
  #pragma unroll
  for(int j=0;j<27;j++){
   int a=j/9-1,b=j/3%3-1,c=j%3-1;
   T wx=factor27(a,T(0)),wy=factor27(b,T(0)),wz=factor27(c,T(0));
   T dx=a?(u*u+a*u)/2:-u*u,dy=b?(v*v+b*v)/2:-v*v,dz=c?(w*w+c*w)/2:-w*w;
   T yz=(wy+dy)*(wz+dz);T eq=dr*wx*wy*wz+rho*(dx*yz+wx*(dy*(wz+dz)+wy*dz));
-  T delta=rho*yz*force*(a?(2*u+force+a)/2:-(2*u+force));
-  if(lateral)delta=rho*(wx+dx)*(wz+dz)*force*(b?(2*v+force+b)/2:-(2*v+force));
+  T delta=passive?T(0):rho*yz*force*(a?(2*u+force+a)/2:-(2*u+force));
+  if(!passive&&lateral)delta=rho*(wx+dx)*(wz+dz)*force*(b?(2*v+force+b)/2:-(2*v+force));
   T f=localIn[j];T X=wx+dx,Y=wy+dy,Z=wz+dz;
   T A=3*a*a-2,B=3*b*b-2,C=3*c*c-2;
   T X1=T(.5)*a+A*u,Y1=T(.5)*b+B*v,Z1=T(.5)*c+C*w;
   T rec=T(.5)*(xx*A*Y*Z+yy*B*X*Z+zz*C*X*Y)+xy*X1*Y1*Z+xz*X1*Z1*Y+shearYZ*Y1*Z1*X;
-  localOut[j]=S(eq+delta+(1-1/tau)*T(.5)*(f-eq+rec));
+  S rounded=S(eq+delta+(1-1/tau)*T(.5)*(f-eq+rec));
+  double prior=f,diff=prior-double(rounded);if(!passive)den+=prior;
+  e0+=diff;if(a!=0) ex+=(a>0?diff:-diff);if(b!=0) ey+=(b>0?diff:-diff);if(c!=0) ez+=(c>0?diff:-diff);
+  if(a&&b&&c)corner[(a+1)*2+(b+1)+(c+1)/2]=rounded;
+  else dst[i+j*1ULL*N]=rounded;
  }
-#ifdef CORRECT
- // FP32 collision. Accumulate the residual AFTER storage rounding in double.
- // Correct eight corners by the minimum squared increment on that support.
- double e0=0,ex=0,ey=0,ez=0,den=1;
-
+ if(!passive){if(lateral)ey+=den*double(force);else ex+=den*double(force);}
  #pragma unroll
- for(int j=0;j<27;j++){
-  double prior=localIn[j],diff=prior-double(localOut[j]);den+=prior;
-  e0+=diff;ex+=(j/9-1)*diff;ey+=(j/3%3-1)*diff;ez+=(j%3-1)*diff;
- }
- if(lateral)ey+=den*double(force);else ex+=den*double(force);
- for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)for(int c=-1;c<=1;c+=2){
+ for(int k=0;k<8;k++){
+  int a=(k>>2)*2-1,b=((k>>1)&1)*2-1,c=(k&1)*2-1;
   int j=(a+1)*9+(b+1)*3+c+1;
-  localOut[j]=S(double(localOut[j])+.125*(e0+a*ex+b*ey+c*ez));
+  dst[i+j*1ULL*N]=S(double(corner[k])+.125*(e0+(a>0?ex:-ex)+(b>0?ey:-ey)+(c>0?ez:-ez)));
  }
-
-#endif
-
- #pragma unroll
- for(int j=0;j<27;j++)dst[i+j*1ULL*N]=localOut[j];
 }
 int main(int argc,char** argv){if(argc!=12)return 2;int X=atoi(argv[1]),Z=atoi(argv[2]),Y=atoi(argv[3]),N=X*Z*Y;double h=atof(argv[4])*.001,C=atof(argv[5]),nu=atof(argv[6]),duration=atof(argv[7]),speed=atof(argv[8]),fin=atof(argv[9]);if(X<=0||Y<=0||Z<=0||N<=0||(N>13000000&&!(X==400&&Z==160&&Y==448&&N==28672000&&fabs(h-.0015)<1e-12))||h<=0||C<60||nu<=0||duration<=0||speed<0||speed>1||fin<0)return 2;
  vector<unsigned char> t(N);FILE* in=fopen("mask.bin","rb");if(!in||fread(t.data(),1,N,in)!=size_t(N)||getc(in)!=EOF)return 2;fclose(in);
@@ -124,12 +120,29 @@ int main(int argc,char** argv){if(argc!=12)return 2;int X=atoi(argv[1]),Z=atoi(a
  for(int j:{13,16}){double area=count[j]*h*h/planes[j];double head=atof(argv[j==13?11:10]);if(!(head>=0&&head<=100))return 2;k[j]=head*pow(area/(j==13?.020:.0104552),2)/(rho*planes[j]);}
  CK(cudaMemcpyToSymbol(K,k,sizeof k));CK(cudaMemcpyToSymbol(U0,u0,sizeof u0));auto tags=alloc<unsigned char>(N);CK(cudaMemcpy(tags,t.data(),N,cudaMemcpyHostToDevice));float* f=alloc<float>(27LL*N);float* g=alloc<float>(27LL*N);auto fld=alloc<float4>(N);vector<float4> host(N);constexpr int blocks=2048;auto parts=alloc<Stats>(blocks);vector<Stats> diag(blocks);
  auto map=alloc<unsigned>(N);links<<<(N+127)/128,128>>>(N,X,Z,Y,tags,map);CK(cudaGetLastError());CK(cudaDeviceSynchronize());
+ vector<unsigned> linkHost(N);CK(cudaMemcpy(linkHost.data(),map,N*sizeof(unsigned),cudaMemcpyDeviceToHost));
+ Work w=partition(t.data(),linkHost.data(),N,X*Z,k);
+ int n_direct=int(w.direct.size());auto dev_direct=alloc<int>(std::max(1,n_direct));if(n_direct)CK(cudaMemcpy(dev_direct,w.direct.data(),n_direct*sizeof(int),cudaMemcpyHostToDevice));
+ int n_edge=int(w.edge.size());auto dev_edge=alloc<int>(std::max(1,n_edge));if(n_edge)CK(cudaMemcpy(dev_edge,w.edge.data(),n_edge*sizeof(int),cudaMemcpyHostToDevice));
+ int n_freeDirect=int(w.freeDirect.size());auto dev_freeDirect=alloc<int>(std::max(1,n_freeDirect));if(n_freeDirect)CK(cudaMemcpy(dev_freeDirect,w.freeDirect.data(),n_freeDirect*sizeof(int),cudaMemcpyHostToDevice));
+ int n_freeEdge=int(w.freeEdge.size());auto dev_freeEdge=alloc<int>(std::max(1,n_freeEdge));if(n_freeEdge)CK(cudaMemcpy(dev_freeEdge,w.freeEdge.data(),n_freeEdge*sizeof(int),cudaMemcpyHostToDevice));
  int steps=ceil(duration/dt),stride=std::max(1,int(round(.001/dt)));float tau=.5+3*nu/(C*h);auto start=std::chrono::steady_clock::now();FILE* hist=fopen("history.csv","wx");if(!hist)return 2;fprintf(hist,"step,time,wall,drift,maxrho,mach,qA12,qRemote,qFin1,qMiddle,qFin2,qRear,qLeft,qBoard,qGPU,qCore\n");
  for(int s=1;s<=steps;s++){
  bool sample=s%stride==0||s==steps||s==1;float ramp=speed*(.5-.5*cos(3.141592653589793*std::min(1.,s*dt/.08)));
  if(s==1){collide27<float,float><<<(N+127)/128,128>>>(f,g,N,tau,tags,ramp);CK(cudaGetLastError());}
  float nextRamp=speed*(.5-.5*cos(3.141592653589793*std::min(1.,(s+1)*dt/.08)));
- if(sample)fused<float,float,true><<<(N+127)/128,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map);else fused<float,float,false><<<(N+127)/128,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map);CK(cudaGetLastError());std::swap(g,f);if(!sample)continue;
+ if(sample){
+ if(n_direct){fused<float,float,true,true,false><<<(n_direct+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_direct,n_direct);CK(cudaGetLastError());}
+ if(n_edge){fused<float,float,true,false,false><<<(n_edge+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_edge,n_edge);CK(cudaGetLastError());}
+ if(n_freeDirect){fused<float,float,true,true,true><<<(n_freeDirect+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_freeDirect,n_freeDirect);CK(cudaGetLastError());}
+ if(n_freeEdge){fused<float,float,true,false,true><<<(n_freeEdge+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_freeEdge,n_freeEdge);CK(cudaGetLastError());}
+ }else{
+ if(n_direct){fused<float,float,false,true,false><<<(n_direct+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_direct,n_direct);CK(cudaGetLastError());}
+ if(n_edge){fused<float,float,false,false,false><<<(n_edge+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_edge,n_edge);CK(cudaGetLastError());}
+ if(n_freeDirect){fused<float,float,false,true,true><<<(n_freeDirect+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_freeDirect,n_freeDirect);CK(cudaGetLastError());}
+ if(n_freeEdge){fused<float,float,false,false,true><<<(n_freeEdge+3)/4,128>>>(N,X,Z,Y,tags,g,f,fld,tau,nextRamp,map,dev_freeEdge,n_freeEdge);CK(cudaGetLastError());}
+ }
+ std::swap(g,f);if(!sample)continue;
  summarize<<<blocks,256>>>(fld,tags,N,parts);CK(cudaGetLastError());CK(cudaMemcpy(diag.data(),parts,sizeof(Stats)*blocks,cudaMemcpyDeviceToHost));
  double sum=0,dr=0,m=0,Q[19]={};for(const auto &st:diag){if(st.bad)return 4;sum+=st.sum;dr=std::max(dr,st.peak);m=std::max(m,sqrt(3.*st.vel2));for(int j=0;j<19;j++)Q[j]+=st.q[j];}
  if(s==steps)CK(cudaMemcpy(host.data(),fld,sizeof(float4)*N,cudaMemcpyDeviceToHost));

@@ -1,7 +1,7 @@
 {
-  "revision": 42,
-  "holdouts": 43,
-  "description": "Fuse streaming and collision with an interior fast path",
+  "revision": 47,
+  "holdouts": 48,
+  "description": "Specialise passive cells and signed stencil terms",
   "steps": 96000,
   "arguments": [
     400,
@@ -18,42 +18,43 @@
   ],
   "Cs": 0.16,
   "source_sha256": {
-    "pilot.cu": "feb48ec46660d5b5c8dedaba73d68318a54d6e2b2e547114123cebb34d7efaf6",
-    "pilot.cuh": "0aca3f4f4f2fad5f177a21a3ac8c88671f21a7ada7339fc6b7c1dc7b803d5a41"
+    "pilot.cu": "9253f1bb1c6140f458286d145b636aef437d4caff6355849e0a543648dbc0fe6",
+    "pilot.cuh": "0aca3f4f4f2fad5f177a21a3ac8c88671f21a7ada7339fc6b7c1dc7b803d5a41",
+    "partition.h": "9eaa45bbde726c6d21a8563e78c93c4955ccc5fb282ae9f51c861a407778fbd3"
   },
   "cases": [
     {
       "active": 15965530,
-      "seconds": 603.734382,
-      "MLUPS": 2538.684106283018,
+      "seconds": 449.184207,
+      "MLUPS": 3412.165557281047,
       "seconds_at_4500": 340.59797333333336,
       "meets_rate": false,
       "case": "straight",
       "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
       "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
-      "history_sha256": "1f3a91d0de40990d98ef4625949cc259b4317ed9ee324d59bd5bead89667cd2c"
+      "history_sha256": "bc1a0a115b0896c50592ebef4afcbd9f5843785a3e20e901d88e435a2ebde6ca"
     },
     {
       "active": 15986941,
-      "seconds": 604.289316,
-      "MLUPS": 2539.7542126990047,
+      "seconds": 449.86264,
+      "MLUPS": 3411.588781855724,
       "seconds_at_4500": 341.05474133333337,
       "meets_rate": false,
       "case": "upper18",
       "field_sha256": "52c5546d9dd02a2d518b711e67238d95fe3dae3f0eff5c389cd463d65947d39d",
       "mask_sha256": "4addd95e1aced3883ab4346fec70827dbdc1f387c7322129d625d130727617c9",
-      "history_sha256": "baf0e6c560bda6c05797fe4698900d2913c6f53a529c9054866904457b5a317e"
+      "history_sha256": "b3fd3757e5a3d079b775b24c05651f5f40a93383aaf2cea5efe547162a769a7c"
     },
     {
       "active": 15990711,
-      "seconds": 604.475581,
-      "MLUPS": 2539.5703387396225,
+      "seconds": 449.464224,
+      "MLUPS": 3415.4181223553846,
       "seconds_at_4500": 341.135168,
       "meets_rate": false,
       "case": "upper24",
       "field_sha256": "d9166d57b300db381125f1bcb1e8cd7cea6bcc83f9ab738ab4b4b7d8c66cc443",
       "mask_sha256": "d6dadf4e671773cbe0b986ff935e918b04e436f86fad132c0bd7786a967da820",
-      "history_sha256": "e7dfe0abe28283b3be97ceb8a7848016b11fd110f641ae9434b1ea00f630ce66"
+      "history_sha256": "13b5a912f64ac9ef0e5931a05ffc79ef3d1d12ac55be150fbf912f0e2c316cff"
     }
   ]
 }
