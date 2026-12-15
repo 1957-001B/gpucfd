@@ -6,3 +6,4 @@
 | 42 / 43 | 2538.68 | 2539.75 | 2539.57 | Fuse streaming and collision with an interior fast path |
 | 47 / 48 | 3412.17 | 3411.59 | 3415.42 | Specialise passive cells and signed stencil terms |
 | 53 / 54 | 3603.40 | 3606.70 | 3606.39 | Reuse partial moment sums and scale corner corrections |
+| 59 / 60 | 3722.79 | 3730.77 | 3731.59 | Alternate local and neighbour updates in place |
