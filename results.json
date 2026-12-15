@@ -1,7 +1,7 @@
 {
-  "revision": 59,
-  "holdouts": 60,
-  "description": "Alternate local and neighbour updates in place",
+  "revision": 63,
+  "holdouts": 64,
+  "description": "Initialise one buffer and schedule local cells in groups of 16",
   "steps": 96000,
   "arguments": [
     400,
@@ -18,43 +18,43 @@
   ],
   "Cs": 0.16,
   "source_sha256": {
-    "pilot.cu": "2742687dfa5b7dac5202b2954f5ceba85215a07d6a767465f506c0753dc3d2ca",
-    "pilot.cuh": "0aca3f4f4f2fad5f177a21a3ac8c88671f21a7ada7339fc6b7c1dc7b803d5a41",
-    "partition.h": "9eaa45bbde726c6d21a8563e78c93c4955ccc5fb282ae9f51c861a407778fbd3"
+    "pilot.cu": "cf3a847611fd6d276ba75163087d628058bc7bc89df647f03f53489b33de9089",
+    "pilot.cuh": "b7bfb93d3ed0d1e8336152cefd2c8aeee00f87ed5aea60f0e07708dfaef837fa",
+    "partition.h": "2740f19580c9c94f58ef8949bddeb721329f71d1cac10fe661ff0351254250ff"
   },
   "cases": [
     {
       "active": 15965530,
-      "seconds": 411.705364,
-      "MLUPS": 3722.7857929973443,
+      "seconds": 398.358856,
+      "MLUPS": 3847.51300721679,
       "seconds_at_4500": 340.59797333333336,
       "meets_rate": false,
       "case": "straight",
       "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
       "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
-      "history_sha256": "167e4b28bb6e227cd356ca2669e97e78fdd1ee3e01bb43b65f4dab1664553886"
+      "history_sha256": "75a1c39d6ccc3ff6614e092b8f4b46783fa5b28eab27887c4109964701705656"
     },
     {
       "active": 15986941,
-      "seconds": 411.375102,
-      "MLUPS": 3730.7710858981445,
+      "seconds": 398.100638,
+      "MLUPS": 3855.1717568460667,
       "seconds_at_4500": 341.05474133333337,
       "meets_rate": false,
       "case": "upper18",
       "field_sha256": "52c5546d9dd02a2d518b711e67238d95fe3dae3f0eff5c389cd463d65947d39d",
       "mask_sha256": "4addd95e1aced3883ab4346fec70827dbdc1f387c7322129d625d130727617c9",
-      "history_sha256": "81392219b688859b267b52f0137f94a1c2cd0644581dbfa6b3ef0b40d6d20891"
+      "history_sha256": "6db406ee226b935d5b427947f2433675c39440f44170f176f9820f79e89404a0"
     },
     {
       "active": 15990711,
-      "seconds": 411.38158,
-      "MLUPS": 3731.5921048288064,
+      "seconds": 398.080768,
+      "MLUPS": 3856.2733480256957,
       "seconds_at_4500": 341.135168,
       "meets_rate": false,
       "case": "upper24",
       "field_sha256": "d9166d57b300db381125f1bcb1e8cd7cea6bcc83f9ab738ab4b4b7d8c66cc443",
       "mask_sha256": "d6dadf4e671773cbe0b986ff935e918b04e436f86fad132c0bd7786a967da820",
-      "history_sha256": "53aeba4b5a95ff90dd2c8bdb919c84f7e8e1bb9769e1bb5e497f42c023d1a6c5"
+      "history_sha256": "95531a67e7b93d0d8c7ddf8fc2fa98f4b598c0f81de9eeab038812bd52fd5b52"
     }
   ]
 }

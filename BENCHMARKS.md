@@ -7,3 +7,4 @@
 | 47 / 48 | 3412.17 | 3411.59 | 3415.42 | Specialise passive cells and signed stencil terms |
 | 53 / 54 | 3603.40 | 3606.70 | 3606.39 | Reuse partial moment sums and scale corner corrections |
 | 59 / 60 | 3722.79 | 3730.77 | 3731.59 | Alternate local and neighbour updates in place |
+| 63 / 64 | 3847.51 | 3855.17 | 3856.27 | Initialise one buffer and schedule local cells in groups of 16 |
