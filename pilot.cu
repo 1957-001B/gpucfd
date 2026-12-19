@@ -10,17 +10,12 @@
 using std::vector;
 __constant__ float K[19],U0[19];
 __device__ inline float drive(int tag,float v,float ramp){return tag==6||tag==8||tag==13||tag==16?-K[tag]*v*fabsf(v):K[tag]*ramp*(ramp-v*U0[tag]);}
+
+constexpr unsigned WIDTH=32768;
+__device__ __forceinline__ unsigned cell(unsigned id,unsigned dir){return (id & ~(WIDTH-1u))*27u+(id & (WIDTH-1u))+dir*WIDTH;}
+__device__ __forceinline__ unsigned gatherTile(int id,int i,int j,int X,int Z,int Y,int M,const int* rank){unsigned a=gatherIndex(id,i,j,X,Z,Y,M,rank);return cell(a%unsigned(M),a/unsigned(M));}
 #include "pilot.cuh"
-// a is downstream (Y), b across (X), c up (Z). Only Y periodic; X,Z halfway walls.
-__global__ void pull(int N,int X,int Z,int Y,const unsigned char* tags,const float* src,float* dst,float4* field,bool save){
- int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N||tags[i]==0)return;int x=i%X,z=i/X%Z,y=i/(X*Z);float r=0,u=0,v=0,w=0;
- #pragma unroll
- for(int j=0;j<27;j++){
- int a=j/9-1,b=j/3%3-1,c=j%3-1,xx=x-b,zz=z-c,yy=y-a;if(yy<0)yy+=Y;else if(yy>=Y)yy-=Y;
- int k=xx+X*(zz+Z*yy);float f=(unsigned(xx)<X&&unsigned(zz)<Z&&tags[k])?src[k+j*1ULL*N]:src[i+(26-j)*1ULL*N];dst[i+j*1ULL*N]=f;
- if(save){r+=f;u+=a*f;v+=b*f;w+=c*f;}}
- if(save)field[i]=make_float4(u/(1+r),v/(1+r),w/(1+r),r);
-}
+
 template<class T> T* alloc(size_t n){T* p;CK(cudaMalloc(&p,n*sizeof(T)));CK(cudaMemset(p,0,n*sizeof(T)));return p;}
 // Each thread accumulates in double; warp tree for maxima and density. Per-tag sums are block-local.
 struct Stats { double sum,peak,vel2,q[19]; int bad; };
@@ -53,13 +48,98 @@ __global__ void links(int N,int X,int Z,int Y,const unsigned char* tags,unsigned
 }
 __global__ void buildGather(int active,int M,int X,int Z,int Y,const int* ids,const int* rank,unsigned* table){
  int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=active)return;
- for(int j=0;j<27;++j)table[i+j*1ULL*M]=gatherIndex(ids[i],i,j,X,Z,Y,M,rank);
+ for(int j=0;j<27;++j)table[i+j*1ULL*M]=gatherTile(ids[i],i,j,X,Z,Y,M,rank);
 }
-template<class S,class T,bool save,bool passive,bool local> __global__ void  fused(int M,const unsigned char* tags,S* src,float4* field,T tau,float ramp,const unsigned* table,const int* ids,int offset,int count){
+
+#ifdef __CUDACC__
+#define MOM __device__ __forceinline__
+#else
+#define MOM inline
+#endif
+// A float with a raw exponent in [L,L+23], L>0, is an integer multiple
+// of 2^(L-150) with fewer than 2^47 units. Any signed subset of 54 such
+// inputs has magnitude below 2^53 units, so binary64 summation is exact.
+MOM bool exactWindow(float lo,float hi){unsigned l=__float_as_uint(lo)>>23,h=__float_as_uint(hi)>>23;return l>0 && h<255 && h-l<=23;}
+MOM void projectResidual(const double* d,bool exact,double &e0,double &ex,double &ey,double &ez){
+ e0=ex=ey=ez=0;
+ if(exact){
+  double plane[3]={};
+  #pragma unroll
+  for(int r=0;r<9;r++){
+   int j=3*r;double row=(d[j]+d[j+1])+d[j+2];
+   plane[r/3]+=row;
+   if(r%3==0)ey-=row;else if(r%3==2)ey+=row;
+   ez+=d[j+2]-d[j];
+  }
+  e0=(plane[0]+plane[1])+plane[2];ex=plane[2]-plane[0];
+ }else{
+  #pragma unroll
+  for(int j=0;j<27;j++){
+   double diff=d[j];int b=j/3%3-1,c=j%3-1;
+   e0+=diff;if(j==8)ex=-e0;else if(j>=18)ex+=diff;if(j==2)ey=-e0;else if(j>=3&&b!=0)ey+=(b>0?diff:-diff);if(c!=0)ez+=(c>0?diff:-diff);
+  }
+ }
+}
+#undef MOM
+
+
+// Call only with all 54 values finite, normal, and exponent spread <=23.
+// At min biased exponent L, one integer unit represents 2^(L-150).
+// Maximum partial magnitude <54*2^47 <2^53; every conversion back is exact.
+#ifdef __CUDACC__
+#define FIXED __device__ __forceinline__
+#else
+#define FIXED inline
+#endif
+FIXED long long encodeFloat(float x,unsigned baseExp){
+ unsigned u=__float_as_uint(x);
+ int mant=int((u&0x7fffffu)|0x800000u);
+ int sign=-int(u>>31);
+ int signedMant=(mant^sign)-sign;
+ unsigned shift=((u>>23)&255u)-baseExp;
+ return static_cast<long long>(signedMant)*(1LL<<shift);
+}
+FIXED void fixedMoments(const float* before,const float* after,float lo,double &e0,double &ex,double &ey,double &ez){
+ unsigned baseExp=__float_as_uint(lo)>>23;
+ long long plane[3]={},sy=0,sz=0;
+ #pragma unroll
+ for(int r=0;r<9;++r){
+  long long d[3];
+  #pragma unroll
+  for(int t=0;t<3;t++)d[t]=encodeFloat(before[3*r+t],baseExp)-encodeFloat(after[3*r+t],baseExp);
+  long long row=(d[0]+d[1])+d[2];plane[r/3]+=row;
+  if(r%3==0)sy-=row;else if(r%3==2)sy+=row;
+  sz+=d[2]-d[0];
+ }
+ double unit=__hiloint2double((baseExp+873u)<<20,0u);
+ e0=double((plane[0]+plane[1])+plane[2])*unit;
+ ex=double(plane[2]-plane[0])*unit;ey=double(sy)*unit;ez=double(sz)*unit;
+}
+#undef FIXED
+
+__global__ void describeWarp(int active,int pitch,const unsigned* table,unsigned* desc){
+ int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=pitch)return;
+ int lane=i&31; bool ok=i<active;
+ for(int j=0;j<27;j++){
+   unsigned idx=i<active?table[i+j*1ULL*pitch]:0;
+   unsigned base=__shfl_sync(0xffffffffu,idx,0);
+   ok &= idx==base+lane;
+   if(lane==j)desc[i]=base;
+ }
+ bool full=__all_sync(0xffffffffu,ok);
+ if(lane>=27)desc[i]=unsigned(full);
+}
+template<class S,class T,bool save,bool passive,bool local> __global__ void  fused(int M,const unsigned char* tags,S* src,float4* field,T tau,float ramp,const unsigned* table,const unsigned* desc,const int* ids,int offset,int count){
  int slot=blockIdx.x*blockDim.x+threadIdx.x;if(slot>=count)return;int i=slot+offset;
  S localIn[27],corner[8];unsigned loc[27];
- #pragma unroll
- for(int j=0;j<27;j++){loc[j]=local?(i+(26u-j)*unsigned(M)):table[i+j*1ULL*M];localIn[j]=src[loc[j]];}
+ if(!local && (i|31)<offset+count && desc[i|31]){
+   unsigned entry=desc[i];
+   #pragma unroll
+   for(int j=0;j<27;j++){loc[j]=__shfl_sync(0xffffffffu,entry,j)+(i&31);localIn[j]=src[loc[j]];}
+ }else{
+   #pragma unroll
+   for(int j=0;j<27;j++){loc[j]=local?(cell(i,26u-j)):(j==13?cell(i,13):table[i+j*1ULL*M]);localIn[j]=src[loc[j]];}
+ }
  T dr=0,u=0,v=0,w=0;
 
  #pragma unroll
@@ -78,6 +158,7 @@ template<class S,class T,bool save,bool passive,bool local> __global__ void  fus
 #ifndef CORRECT
 #error Requires conservation correction
 #endif
+ float post[27];unsigned minbits=0x7f800000u,maxbits=0;
  double e0=0,ex=0,ey=0,ez=0,den=1;
  #pragma unroll
  for(int j=0;j<27;j++){
@@ -92,10 +173,19 @@ template<class S,class T,bool save,bool passive,bool local> __global__ void  fus
   T X1=T(.5)*a+A*u,Y1=T(.5)*b+B*v,Z1=T(.5)*c+C*w;
   T rec=T(.5)*(xx*A*Y*Z+yy*B*X*Z+zz*C*X*Y)+xy*X1*Y1*Z+xz*X1*Z1*Y+shearYZ*Y1*Z1*X;
   S rounded=S(eq+delta+(1-1/tau)*T(.5)*(f-eq+rec));
-  double prior=f,diff=prior-double(rounded);if(!passive)den+=prior;
-  e0+=diff;if(j==8)ex=-e0;else if(j>=18)ex+=diff;if(j==2)ey=-e0;else if(j>=3&&b!=0)ey+=(b>0?diff:-diff);if(c!=0) ez+=(c>0?diff:-diff);
+  post[j]=rounded;if(!passive)den+=double(f);
+  unsigned fi=__float_as_uint(f)&0x7fffffffu,fo=__float_as_uint(rounded)&0x7fffffffu;
+  minbits=min(minbits,min(fi,fo));maxbits=max(maxbits,max(fi,fo));
   if(a&&b&&c)corner[(a+1)*2+(b+1)+(c+1)/2]=rounded;
   else src[loc[26-j]]=rounded;
+ }
+ if(exactWindow(__uint_as_float(minbits),__uint_as_float(maxbits))){
+  fixedMoments(localIn,post,__uint_as_float(minbits),e0,ex,ey,ez);
+ }else{
+  double residual[27];
+  #pragma unroll
+  for(int j=0;j<27;j++)residual[j]=double(localIn[j])-double(post[j]);
+  projectResidual(residual,false,e0,ex,ey,ez);
  }
  if(!passive){if(lateral)ey+=den*double(force);else ex+=den*double(force);}
  #pragma unroll
@@ -117,16 +207,16 @@ int main(int argc,char** argv){if(argc!=12)return 2;int X=atoi(argv[1]),Z=atoi(a
  for(int j:{13,16}){double area=count[j]*h*h/planes[j];double head=atof(argv[j==13?11:10]);if(!(head>=0&&head<=100))return 2;k[j]=head*pow(area/(j==13?.020:.0104552),2)/(rho*planes[j]);}
  CK(cudaMemcpyToSymbol(K,k,sizeof k));CK(cudaMemcpyToSymbol(U0,u0,sizeof u0));auto tags=alloc<unsigned char>(N);CK(cudaMemcpy(tags,t.data(),N,cudaMemcpyHostToDevice));auto fld=alloc<float4>(N);vector<float4> host(N);constexpr int blocks=2048;auto parts=alloc<Stats>(blocks);vector<Stats> diag(blocks);
  Dense dense(t,k);int M=int(dense.ids.size());int cut=dense.cut&~31;
- int pitch=(M+31)&~31; if(!M||27ULL*pitch>0xffffffffULL||M!=N-count[0])return 2;
- auto ids=alloc<int>(M);auto rank=alloc<int>(N);auto codes=alloc<unsigned char>(pitch);auto table=alloc<unsigned>(27ULL*pitch);float* g=alloc<float>(27ULL*pitch);
- CK(cudaMemcpy(ids,dense.ids.data(),M*sizeof(int),cudaMemcpyHostToDevice));CK(cudaMemcpy(rank,dense.rank.data(),N*sizeof(int),cudaMemcpyHostToDevice));CK(cudaMemcpy(codes,dense.codes.data(),M,cudaMemcpyHostToDevice));
- buildGather<<<(M+127)/128,128>>>(M,pitch,X,Z,Y,ids,rank,table);CK(cudaGetLastError());CK(cudaDeviceSynchronize());CK(cudaFree(rank));
+ int pitch=(M+WIDTH-1u)&~(WIDTH-1u); if(!M||27ULL*pitch>0xffffffffULL||M!=N-count[0])return 2;
+ auto ids=alloc<int>(M);auto rank=alloc<int>(N);auto codes=alloc<unsigned char>(pitch);auto table=alloc<unsigned>(27ULL*pitch);auto desc=alloc<unsigned>(pitch);float* g=alloc<float>(27ULL*pitch);
+ CK(cudaMemcpy(ids,dense.ids.data(),M*sizeof(int),cudaMemcpyHostToDevice));CK(cudaMemcpy(rank,dense.rank.data(),N*sizeof(int),cudaMemcpyHostToDevice));CK(cudaMemset(codes,0,pitch));CK(cudaMemcpy(codes,dense.codes.data(),M,cudaMemcpyHostToDevice));
+ buildGather<<<(M+127)/128,128>>>(M,pitch,X,Z,Y,ids,rank,table);CK(cudaGetLastError());CK(cudaDeviceSynchronize());CK(cudaFree(rank));describeWarp<<<(pitch+127)/128,128>>>(M,pitch,table,desc);CK(cudaGetLastError());CK(cudaDeviceSynchronize());
  int steps=ceil(duration/dt),stride=std::max(1,int(round(.001/dt)));float tau=.5+3*nu/(C*h);auto start=std::chrono::steady_clock::now();FILE* hist=fopen("history.csv","wx");if(!hist)return 2;fprintf(hist,"step,time,wall,drift,maxrho,mach,qA12,qRemote,qFin1,qMiddle,qFin2,qRear,qLeft,qBoard,qGPU,qCore\n");
  for(int s=1;s<=steps;s++){
  bool sample=s%stride==0||s==steps||s==1;float ramp=speed*(.5-.5*cos(3.141592653589793*std::min(1.,s*dt/.08)));
  if(s==1){collide27<float,float><<<(M+127)/128,128>>>(nullptr,g,pitch,tau,codes,ramp);CK(cudaGetLastError());}
  float nextRamp=speed*(.5-.5*cos(3.141592653589793*std::min(1.,(s+1)*dt/.08)));
- #define RUN_DENSE(SAVE,LOCAL) do { if(cut){fused<float,float,SAVE,true,LOCAL><<<(cut+63)/64,64>>>(pitch,codes,g,fld,tau,nextRamp,table,ids,0,cut);CK(cudaGetLastError());} if(M>cut){fused<float,float,SAVE,false,LOCAL><<<(M-cut+63)/64,64>>>(pitch,codes,g,fld,tau,nextRamp,table,ids,cut,M-cut);CK(cudaGetLastError());} }while(0)
+ #define RUN_DENSE(SAVE,LOCAL) do { if(cut){fused<float,float,SAVE,true,LOCAL><<<(cut+127)/128,128>>>(pitch,codes,g,fld,tau,nextRamp,table,desc,ids,0,cut);CK(cudaGetLastError());} if(M>cut){fused<float,float,SAVE,false,LOCAL><<<(M-cut+127)/128,128>>>(pitch,codes,g,fld,tau,nextRamp,table,desc,ids,cut,M-cut);CK(cudaGetLastError());} }while(0)
  if(s&1){if(sample)RUN_DENSE(true,false);else RUN_DENSE(false,false);}else{if(sample)RUN_DENSE(true,true);else RUN_DENSE(false,true);}
  #undef RUN_DENSE
  if(!sample)continue;

@@ -1,7 +1,7 @@
 {
-  "revision": 92,
-  "holdouts": 95,
-  "description": "Align packed population rows and let CUDA allocate registers",
+  "revision": "tile32768",
+  "holdouts": "upper18, upper24, straight repeat",
+  "description": "Tile alternating passes, share contiguous warp addresses and use an exact residual fast path",
   "steps": 96000,
   "arguments": [
     400,
@@ -17,44 +17,129 @@
     8
   ],
   "Cs": 0.16,
+  "gpu": "RTX 5090",
+  "power_limit_W": 450,
+  "nvcc": "13.5.37",
+  "diagnostic_rows": 1434,
+  "previous_revision": "bbc458d",
+  "previous_mlups": [
+    4526.992577593083,
+    4544.8393080609185,
+    4565.009403300812
+  ],
   "source_sha256": {
-    "pilot.cu": "1b5db44c42b221a0427ddf1e30c96f9ef98401fa9bf3d1be594960c69bb2ceb4",
-    "pilot.cuh": "b7bfb93d3ed0d1e8336152cefd2c8aeee00f87ed5aea60f0e07708dfaef837fa",
+    "pilot.cu": "787eae59a97a1d56ac3e1c5858856ae4e108bf47b4eb8a09d3c57635fc80cf75",
+    "pilot.cuh": "9dc96f10d9df7f1afbbef5de618d4bf4fab53431dce90e413e464fbd4ee16fd1",
     "partition.h": "a1cbceb9f599d6f0d55a944cf8101e198cf3af426ee0f8ab07bcaec418056253"
   },
   "cases": [
     {
-      "active": 15965530,
-      "seconds": 338.567129,
-      "MLUPS": 4526.992577593083,
-      "seconds_at_4500": 340.59797333333336,
-      "meets_rate": true,
       "case": "straight",
+      "active": 15965530,
+      "seconds": 237.94786,
+      "MLUPS": 6441.2887764571615,
+      "meets_rate": true,
       "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
       "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
-      "history_sha256": "ad37cc64c0bf5954e876d957dc2b5fcaf295340f262205d825aa60a218a07d3e"
+      "history_sha256": "b96b042566343731aba9815c284dbb53ebf7027eb878a4c285ed67c2b3408b6e",
+      "max_abs_history_error": {
+        "step": 0.0,
+        "time": 0.0,
+        "drift": 0.0,
+        "maxrho": 0.0,
+        "mach": 0.0,
+        "qA12": 0.0,
+        "qRemote": 0.0,
+        "qFin1": 0.0,
+        "qMiddle": 0.0,
+        "qFin2": 0.0,
+        "qRear": 0.0,
+        "qLeft": 0.0,
+        "qBoard": 0.0,
+        "qGPU": 0.0,
+        "qCore": 0.0
+      }
     },
     {
-      "active": 15986941,
-      "seconds": 337.689901,
-      "MLUPS": 4544.8393080609185,
-      "seconds_at_4500": 341.05474133333337,
-      "meets_rate": true,
       "case": "upper18",
+      "active": 15986941,
+      "seconds": 238.372193,
+      "MLUPS": 6438.445343329119,
+      "meets_rate": true,
       "field_sha256": "52c5546d9dd02a2d518b711e67238d95fe3dae3f0eff5c389cd463d65947d39d",
       "mask_sha256": "4addd95e1aced3883ab4346fec70827dbdc1f387c7322129d625d130727617c9",
-      "history_sha256": "25ddc03d8a84672ab292fbe3cbcc8fa958732e89c02ae241c3a0096a139b005d"
+      "history_sha256": "60d800421e47ce0224857afb34a2fc78f5223161876304824f8364dfcfa7fec6",
+      "max_abs_history_error": {
+        "step": 0.0,
+        "time": 0.0,
+        "drift": 0.0,
+        "maxrho": 0.0,
+        "mach": 0.0,
+        "qA12": 0.0,
+        "qRemote": 0.0,
+        "qFin1": 0.0,
+        "qMiddle": 0.0,
+        "qFin2": 0.0,
+        "qRear": 0.0,
+        "qLeft": 0.0,
+        "qBoard": 0.0,
+        "qGPU": 0.0,
+        "qCore": 0.0
+      }
     },
     {
-      "active": 15990711,
-      "seconds": 336.277129,
-      "MLUPS": 4565.009403300812,
-      "seconds_at_4500": 341.135168,
-      "meets_rate": true,
       "case": "upper24",
+      "active": 15990711,
+      "seconds": 238.294896,
+      "MLUPS": 6442.052606951346,
+      "meets_rate": true,
       "field_sha256": "d9166d57b300db381125f1bcb1e8cd7cea6bcc83f9ab738ab4b4b7d8c66cc443",
       "mask_sha256": "d6dadf4e671773cbe0b986ff935e918b04e436f86fad132c0bd7786a967da820",
-      "history_sha256": "36d564823657128c7e03e393d498b88cf71602f6af1d90eb0e05b0ac832c9dff"
+      "history_sha256": "a2f4890df08164373dfabfd6005a1b1895b2b9dca812d90e50fd69429cb2ef78",
+      "max_abs_history_error": {
+        "step": 0.0,
+        "time": 0.0,
+        "drift": 0.0,
+        "maxrho": 0.0,
+        "mach": 0.0,
+        "qA12": 0.0,
+        "qRemote": 0.0,
+        "qFin1": 0.0,
+        "qMiddle": 0.0,
+        "qFin2": 0.0,
+        "qRear": 0.0,
+        "qLeft": 0.0,
+        "qBoard": 0.0,
+        "qGPU": 0.0,
+        "qCore": 0.0
+      }
     }
-  ]
+  ],
+  "repeat": {
+    "case": "straight",
+    "active": 15965530,
+    "seconds": 238.02515,
+    "MLUPS": 6439.1972024804945,
+    "meets_rate": true,
+    "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
+    "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
+    "history_sha256": "2a0eef1309598a5b7cac84c4c7fe0d6e6831768557b835f9bbd9c25eb927d291",
+    "max_abs_history_error": {
+      "step": 0.0,
+      "time": 0.0,
+      "drift": 0.0,
+      "maxrho": 0.0,
+      "mach": 0.0,
+      "qA12": 0.0,
+      "qRemote": 0.0,
+      "qFin1": 0.0,
+      "qMiddle": 0.0,
+      "qFin2": 0.0,
+      "qRear": 0.0,
+      "qLeft": 0.0,
+      "qBoard": 0.0,
+      "qGPU": 0.0,
+      "qCore": 0.0
+    }
+  }
 }

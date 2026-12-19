@@ -2,13 +2,21 @@
 
 CUDA research solver for forced, isothermal lattice flow. Each performance commit is a source snapshot tested on the same three grids. See [the benchmark history](BENCHMARKS.md) and [the current evidence](results.json). The initial commit is the strict split reference, not a speedup claim.
 
+![Active MLUPS for the three reference cases and a repeat](benchmark.png)
+
+## Tiled solver
+
+The release optimises **active lattice updates per second**, not bytes moved. One population buffer alternates between local and neighbour passes. Each tile groups 32,768 active cells, with a contiguous row per direction. A warp whose 27 neighbour rows are each contiguous shares base addresses by shuffle; irregular and partial warps use the gather table. The final tile is padded, but padding is not counted in throughput.
+
+The conservation correction computes moments of the FP32 rounding residual. Where all 54 operands fit the checked exponent window, a common binary scale allows exact integer sums before conversion to double. Other cells use the FP64 residual path. Neither path disables correction.
+
 ## Build
 
 ```sh
 nvcc -arch=sm_120 -O3 --fmad=false -Xptxas=-v -DCORRECT -Xcompiler=-Werror=shadow pilot.cu -o duct
 ```
 
-Keep the correction and contraction flags. The reference uses FP32 population storage and FP64 residual correction. This is a specialised solver, not a general mesh importer. The benchmark reads `mask.bin` (one unsigned byte per cell, X fastest, then Z, then Y; tags 0–18 with specific fan and resistance regions). The three benchmark masks are private; hashes identify them without distributing their geometry. No raw fields or machine-specific launch scripts are included.
+Keep the correction and contraction flags. The reference uses FP32 population storage and FP64 residual correction. The tiled release was tested with CUDA 13.5.37 and the flags above. This is a specialised solver, not a general mesh importer. The benchmark reads `mask.bin` (one unsigned byte per cell, X fastest, then Z, then Y; tags 0–18 with specific fan and resistance regions). The three benchmark masks are private; hashes identify them without distributing their geometry. No raw fields or machine-specific launch scripts are included.
 
 Reference argument order: X, Z, Y, spacing (mm), lattice speed (m/s), viscosity (m²/s), duration (s), drive fraction, fin coefficient, lateral resistance, board resistance. The tested values are in `results.json`. Use only validated masks, a fresh output directory, and independent resource and thermal supervision. The binary is not a safety controller.
 

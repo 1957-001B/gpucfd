@@ -1,5 +1,7 @@
 # Verified active MLUPS
 
+![Tiled solver versus revision 92 / 95](benchmark.png)
+
 | Revision / holdouts | Straight | Upper 18 | Upper 24 | Change |
 |---|---:|---:|---:|---|
 | 39 / 41 | 1614.38 | 1619.28 | 1619.15 | Establish strict split reference |
@@ -12,3 +14,6 @@
 | 70 / 73 | 4026.43 | 4023.56 | 4033.81 | Tune launch bounds separately for local and boundary paths |
 | 86 / 87 | 4472.96 | 4479.69 | 4493.09 | Pack active cells and precompute the streaming permutation |
 | 92 / 95 | 4526.99 | 4544.84 | 4565.01 | Align packed population rows and let CUDA allocate registers |
+| tile32768 | 6441.29 | 6438.45 | 6442.05 | Tiled alternating passes, warp address reuse and exact residual fast path |
+
+Straight repeat: 6439.20 active MLUPS. All four runs passed the field and history checks described in the [README](README.md).

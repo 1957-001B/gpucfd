@@ -1,5 +1,4 @@
-// Experimental post-stream D3Q27 slot. Periodic x,y; stationary halfway z walls.
-// Separate buffers: collide, optionally filter every third update, then stream.
+// Initialise shifted populations from rest. Only the first step uses this kernel.
 template<class T> __host__ __device__ inline T factor27(int a,T u){return a?(T(1)/3+u*u+a*u)/2:T(2)/3-u*u;}
 template<class S,class T> __global__ void collide27(const S* in,S* out,int N,T tau,const unsigned char* tags,float ramp){
  int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=N||!tags[i])return;
@@ -23,21 +22,22 @@ template<class S,class T> __global__ void collide27(const S* in,S* out,int N,T t
   T A=3*a*a-2,B=3*b*b-2,C=3*c*c-2;
   T X1=T(.5)*a+A*u,Y1=T(.5)*b+B*v,Z1=T(.5)*c+C*w;
   T rec=T(.5)*(xx*A*Y*Z+yy*B*X*Z+zz*C*X*Y)+xy*X1*Y1*Z+xz*X1*Z1*Y+shearYZ*Y1*Z1*X;
-  out[i+j*1ULL*N]=S(eq+delta+(1-1/tau)*T(.5)*(f-eq+rec));
+  out[cell(i,j)]=S(eq+delta+(1-1/tau)*T(.5)*(f-eq+rec));
  }
 #ifdef CORRECT
  // FP32 collision. Accumulate the residual AFTER storage rounding in double.
  // Correct eight corners by the minimum squared increment on that support.
  double e0=0,ex=0,ey=0,ez=0,den=1;
  for(int j=0;j<27;j++){
-  double prior=S(0),diff=prior-double(out[i+j*1ULL*N]);den+=prior;
+  double prior=S(0),diff=prior-double(out[cell(i,j)]);den+=prior;
   e0+=diff;ex+=(j/9-1)*diff;ey+=(j/3%3-1)*diff;ez+=(j%3-1)*diff;
  }
  if(lateral)ey+=den*double(force);else ex+=den*double(force);
  for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)for(int c=-1;c<=1;c+=2){
   int j=(a+1)*9+(b+1)*3+c+1;
-  out[i+j*1ULL*N]=S(double(out[i+j*1ULL*N])+.125*(e0+a*ex+b*ey+c*ez));
+  out[cell(i,j)]=S(double(out[cell(i,j)])+.125*(e0+a*ex+b*ey+c*ez));
  }
 
 #endif
 }
+
