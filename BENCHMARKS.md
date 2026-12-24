@@ -1,6 +1,6 @@
 # Verified active MLUPS
 
-![Tiled solver versus revision 92 / 95](benchmark.png)
+![Wavefront versus tile32768](benchmark.png)
 
 | Revision / holdouts | Straight | Upper 18 | Upper 24 | Change |
 |---|---:|---:|---:|---|
@@ -15,5 +15,6 @@
 | 86 / 87 | 4472.96 | 4479.69 | 4493.09 | Pack active cells and precompute the streaming permutation |
 | 92 / 95 | 4526.99 | 4544.84 | 4565.01 | Align packed population rows and let CUDA allocate registers |
 | tile32768 | 6441.29 | 6438.45 | 6442.05 | Tiled alternating passes, warp address reuse and exact residual fast path |
+| wave6 | 8616.09 | 8626.31 | 8624.38 | Advance cache-local wavefronts with graph replay after ramp-up |
 
-Straight repeat: 6439.20 active MLUPS. All four runs passed the field and history checks described in the [README](README.md).
+Straight repeat: 8625.88 active MLUPS (previous 6439.20). All four runs passed the field and history checks described in the [README](README.md).

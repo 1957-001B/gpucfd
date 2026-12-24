@@ -1,7 +1,7 @@
 {
-  "revision": "tile32768",
+  "revision": "wave6",
   "holdouts": "upper18, upper24, straight repeat",
-  "description": "Tile alternating passes, share contiguous warp addresses and use an exact residual fast path",
+  "description": "Six-step AA wavefront, adaptive slab widths and steady-drive graph replay",
   "steps": 96000,
   "arguments": [
     400,
@@ -21,14 +21,14 @@
   "power_limit_W": 450,
   "nvcc": "13.5.37",
   "diagnostic_rows": 1434,
-  "previous_revision": "bbc458d",
+  "previous_revision": "tile32768",
   "previous_mlups": [
-    4526.992577593083,
-    4544.8393080609185,
-    4565.009403300812
+    6441.2887764571615,
+    6438.445343329119,
+    6442.052606951346
   ],
   "source_sha256": {
-    "pilot.cu": "787eae59a97a1d56ac3e1c5858856ae4e108bf47b4eb8a09d3c57635fc80cf75",
+    "pilot.cu": "b781b43c8c74c87bc6b893b4a27d63cd4530bc65fa1acd8f55afbf966569777f",
     "pilot.cuh": "9dc96f10d9df7f1afbbef5de618d4bf4fab53431dce90e413e464fbd4ee16fd1",
     "partition.h": "a1cbceb9f599d6f0d55a944cf8101e198cf3af426ee0f8ab07bcaec418056253"
   },
@@ -36,12 +36,12 @@
     {
       "case": "straight",
       "active": 15965530,
-      "seconds": 237.94786,
-      "MLUPS": 6441.2887764571615,
+      "seconds": 177.887017,
+      "MLUPS": 8616.091864646873,
       "meets_rate": true,
       "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
       "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
-      "history_sha256": "b96b042566343731aba9815c284dbb53ebf7027eb878a4c285ed67c2b3408b6e",
+      "history_sha256": "0a50c6c2e5a72d9a69edcf0039d0e653484df8f76b4f17b86fac5fa53615e7fd",
       "max_abs_history_error": {
         "step": 0.0,
         "time": 0.0,
@@ -63,12 +63,12 @@
     {
       "case": "upper18",
       "active": 15986941,
-      "seconds": 238.372193,
-      "MLUPS": 6438.445343329119,
+      "seconds": 177.91466,
+      "MLUPS": 8626.306207706548,
       "meets_rate": true,
       "field_sha256": "52c5546d9dd02a2d518b711e67238d95fe3dae3f0eff5c389cd463d65947d39d",
       "mask_sha256": "4addd95e1aced3883ab4346fec70827dbdc1f387c7322129d625d130727617c9",
-      "history_sha256": "60d800421e47ce0224857afb34a2fc78f5223161876304824f8364dfcfa7fec6",
+      "history_sha256": "ecbf93dd85dcfe6550e05fc678a3addfa498a49326e26d85b93b8b94ff2e6401",
       "max_abs_history_error": {
         "step": 0.0,
         "time": 0.0,
@@ -90,12 +90,12 @@
     {
       "case": "upper24",
       "active": 15990711,
-      "seconds": 238.294896,
-      "MLUPS": 6442.052606951346,
+      "seconds": 177.996288,
+      "MLUPS": 8624.383537706135,
       "meets_rate": true,
       "field_sha256": "d9166d57b300db381125f1bcb1e8cd7cea6bcc83f9ab738ab4b4b7d8c66cc443",
       "mask_sha256": "d6dadf4e671773cbe0b986ff935e918b04e436f86fad132c0bd7786a967da820",
-      "history_sha256": "a2f4890df08164373dfabfd6005a1b1895b2b9dca812d90e50fd69429cb2ef78",
+      "history_sha256": "87e48790f4944f38c2725cac356b78a52bf4868ace41d2090d43287221cf36a7",
       "max_abs_history_error": {
         "step": 0.0,
         "time": 0.0,
@@ -118,12 +118,12 @@
   "repeat": {
     "case": "straight",
     "active": 15965530,
-    "seconds": 238.02515,
-    "MLUPS": 6439.1972024804945,
+    "seconds": 177.685117,
+    "MLUPS": 8625.882155341125,
     "meets_rate": true,
     "field_sha256": "b392251784ec932a83350d3b46e1082b4bf9b1323b9af53e58373f1e86fe83c0",
     "mask_sha256": "fc5230619d19c252591926c7f70f09637b3bf280967e59e16c4435d87b0a3fd7",
-    "history_sha256": "2a0eef1309598a5b7cac84c4c7fe0d6e6831768557b835f9bbd9c25eb927d291",
+    "history_sha256": "cdeb352927a648e1533b3a08c49a4d2af0a0315c2dbe4f2457018c17a0afed79",
     "max_abs_history_error": {
       "step": 0.0,
       "time": 0.0,
@@ -141,5 +141,12 @@
       "qGPU": 0.0,
       "qCore": 0.0
     }
+  },
+  "environment": {
+    "DEPTH": 6,
+    "SLAB": 10,
+    "ADAPT": 1,
+    "BLOCK": 128,
+    "GRAPH": 1
   }
 }

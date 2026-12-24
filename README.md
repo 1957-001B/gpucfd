@@ -4,6 +4,16 @@ CUDA research solver for forced, isothermal lattice flow. Each performance commi
 
 ![Active MLUPS for the three reference cases and a repeat](benchmark.png)
 
+## Start here
+
+**8,616–8,626 active MLUPS** on an RTX 5090 at a 450 W limit, about 34% faster than tile32768. The three full cases took 533.80 s combined instead of 714.61 s. The fourth run is a repeat, not a fourth geometry.
+
+[Walk through the code, run the public example and compare with OpenFOAM](GUIDE.md). The small synthetic case is for learning and checking results; it is not the private throughput benchmark.
+
+## Six-step wavefront
+
+The solver advances neighbouring slabs at staggered time levels to reuse population data in cache. Set `DEPTH=6 SLAB=10 ADAPT=1 BLOCK=128 GRAPH=1` for the measured configuration. The compiled defaults are different. Graphs replay only after the drive ramp becomes constant. Sampling steps run separately.
+
 ## Tiled solver
 
 The release optimises **active lattice updates per second**, not bytes moved. One population buffer alternates between local and neighbour passes. Each tile groups 32,768 active cells, with a contiguous row per direction. A warp whose 27 neighbour rows are each contiguous shares base addresses by shuffle; irregular and partial warps use the gather table. The final tile is padded, but padding is not counted in throughput.
